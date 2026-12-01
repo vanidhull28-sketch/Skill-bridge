@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import { SEED_JOBS, perksFor } from "./seed";
+import { databasePath } from "./env";
 import type {
   Facets,
   Job,
@@ -11,8 +12,7 @@ import type {
 } from "./types";
 import type { ApplicationInput } from "./types";
 
-const DB_DIR = path.join(process.cwd(), ".data");
-const DB_PATH = process.env.SKILLBRIDGE_DB ?? path.join(DB_DIR, "skillbridge.db");
+const DB_PATH = databasePath();
 
 type Row = Record<string, any>;
 const globalStore = globalThis as unknown as { __skillbridgeDb?: DatabaseSync };

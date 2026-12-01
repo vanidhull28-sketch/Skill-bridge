@@ -5,6 +5,9 @@
  * Secrets live in `.env.local` (git-ignored); `.env.example` documents the names only.
  */
 
+import os from "node:os";
+import path from "node:path";
+
 export type ServerEnv = {
   sessionSecret: string;
   adminEmail: string;
@@ -46,8 +49,13 @@ export function serverEnv(): ServerEnv {
   return cached;
 }
 
-/** Database location: env override, otherwise the local .data folder. */
+/**
+ * Database location: env override, otherwise the local .data folder
+ * (`/tmp` when running on Vercel, whose filesystem is read-only otherwise).
+ */
 export function databasePath(): string {
   const override = process.env.SKILLBRIDGE_DB?.trim();
-  return override || ".data/skillbridge.db";
+  if (override) return override;
+  if (process.env.VERCEL) return path.join(os.tmpdir(), "skillbridge.db");
+  return ".data/skillbridge.db";
 }
