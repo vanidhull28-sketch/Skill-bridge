@@ -4,6 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { rupees } from "@/lib/format";
+import {
+  BriefcaseArt,
+  ChatArt,
+  CheckArt,
+  CoinArt,
+  CursorArt,
+  LensArt,
+} from "./HeroObjects";
 
 const MARQUEE = [
   "Video editing",
@@ -34,12 +42,12 @@ export default function Hero({
   categories: number;
   topBudget: number;
 }) {
-  const tiltRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const [term, setTerm] = useState("");
 
   useEffect(() => {
-    const el = tiltRef.current;
+    const el = stageRef.current;
     if (!el) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     if (window.matchMedia("(hover: none)").matches) return;
@@ -51,16 +59,14 @@ export default function Hero({
       const y = (event.clientY - rect.top) / rect.height - 0.5;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        el.style.setProperty("--ry", `${x * 12}deg`);
-        el.style.setProperty("--rx", `${-y * 10}deg`);
-        el.style.setProperty("--mx", `${(x + 0.5) * 100}%`);
-        el.style.setProperty("--my", `${(y + 0.5) * 100}%`);
+        el.style.setProperty("--px", `${x.toFixed(3)}`);
+        el.style.setProperty("--py", `${y.toFixed(3)}`);
       });
     };
 
     const reset = () => {
-      el.style.setProperty("--ry", "0deg");
-      el.style.setProperty("--rx", "0deg");
+      el.style.setProperty("--px", "0");
+      el.style.setProperty("--py", "0");
     };
 
     window.addEventListener("pointermove", onMove);
@@ -83,23 +89,75 @@ export default function Hero({
       <div className="hero__aura" aria-hidden />
       <div className="hero__gridline" aria-hidden />
 
-      <div className="shell hero__inner">
-        <div className="hero__copy">
-          <p className="eyebrow">
+      <div className="shell">
+        <div className="hero__stage" ref={stageRef}>
+          <p className="eyebrow hero__eyebrow">
             <span className="pulse" aria-hidden />
             creative work marketplace · {briefs} live briefs
           </p>
 
-          <h1 className="hero__title">
-            Hire the <em>edit</em>,
-            <br />
-            not the agency<span className="hero__dot">.</span>
-          </h1>
+          <div className="hero__titlewrap">
+            <h1 className="hero__display">
+              <span className="hero__line hero__line--1">Hire the</span>
+              <span className="hero__line hero__line--2">edit, not</span>
+              <span className="hero__line hero__line--3">
+                the agency<span className="hero__dot">.</span>
+              </span>
+            </h1>
+
+            {/* realistic job-search surfaces, sitting behind the headline */}
+            <div className="hero__card hero__card--job glass jobfloat" aria-hidden>
+              <div className="jobfloat__top">
+                <span className="jobfloat__logo">LS</span>
+                <span className="jobfloat__ident">
+                  <strong>Reels editor for a D2C launch</strong>
+                  <span>Lumen Studio · Remote · 2h ago</span>
+                </span>
+                <svg className="jobfloat__save" viewBox="0 0 16 16" width="12" height="12" aria-hidden>
+                  <path
+                    d="M4 2.5h8v11l-4-2.6-4 2.6z"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.3"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </div>
+              <div className="jobfloat__meta">
+                <strong>₹8,000–12,000</strong>
+                <span>·</span>
+                <span>per project</span>
+              </div>
+              <div className="jobfloat__tags">
+                <span>Premiere Pro</span>
+                <span>After Effects</span>
+                <span className="is-match">92% match</span>
+              </div>
+            </div>
+
+            <div className="hero__card hero__card--search glass searchfloat" aria-hidden>
+              <span className="mini-label">Saved search</span>
+              <strong>motion designer</strong>
+              <div className="searchfloat__filters">
+                <span>Remote</span>
+                <span>Under ₹15k</span>
+                <span>Project</span>
+              </div>
+              <span className="mini-note">12 new briefs this week · alert on</span>
+            </div>
+
+            {/* 3D props */}
+            <CheckArt className="st-obj st-obj--badge" />
+            <BriefcaseArt className="st-obj st-obj--case" />
+            <LensArt className="st-obj st-obj--lens" />
+            <ChatArt className="st-obj st-obj--chat" />
+            <CoinArt className="st-obj st-obj--coin" />
+            <CursorArt className="st-obj st-obj--cursor" />
+          </div>
 
           <p className="hero__lede">
             SkillBridge connects creators, small businesses and teams with verified editors,
-            designers and writers. Fixed prices. Real briefs. Delivered on time — no retainers,
-            no eleven-person group chats.
+            designers and writers. Fixed prices. Real briefs. Delivered on time.
           </p>
 
           <form className="hero__search" role="search" onSubmit={onSearch}>
@@ -129,6 +187,15 @@ export default function Hero({
             ))}
           </div>
 
+          <div className="hero__cta">
+            <Link href="/jobs" className="btn btn--gold">
+              Browse {briefs} briefs
+            </Link>
+            <Link href="/post" className="btn btn--ghost">
+              Post a brief
+            </Link>
+          </div>
+
           <ul className="hero__trust">
             <li>Fixed pricing</li>
             <li>Verified talent</li>
@@ -139,74 +206,14 @@ export default function Hero({
             <span className="hero__proof-num">{categories}</span>
             <span className="hero__proof-label">
               creative categories, from
-              <br />
-              reels to full brand systems
+              <br /> reels to full brand systems
             </span>
             <span className="hero__proof-div" aria-hidden />
             <span className="hero__proof-num">{rupees(topBudget)}</span>
             <span className="hero__proof-label">
               largest live
-              <br />
-              budget on the board
+              <br /> budget on the board
             </span>
-          </div>
-        </div>
-
-        <div className="hero__visual" ref={tiltRef}>
-          <div className="hero__halo" aria-hidden />
-          <figure className="hero__frame">
-            <img
-              src="/images/hero-art.jpg"
-              alt="Translucent powder-blue glass ribbon catching peach and lavender light"
-              width={880}
-              height={1100}
-            />
-            <figcaption className="hero__frame-cap">
-              <span>Work, shipped</span>
-              <span>04 · 2026</span>
-            </figcaption>
-          </figure>
-
-          <div className="hero__float hero__float--a glass jobfloat">
-            <div className="jobfloat__top">
-              <span className="jobfloat__logo" aria-hidden>
-                LS
-              </span>
-              <span className="jobfloat__ident">
-                <strong>Reels editor for a D2C launch</strong>
-                <span>Lumen Studio · Remote · 2h ago</span>
-              </span>
-              <svg className="jobfloat__save" viewBox="0 0 16 16" width="12" height="12" aria-hidden>
-                <path
-                  d="M4 2.5h8v11l-4-2.6-4 2.6z"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.3"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-            <div className="jobfloat__meta">
-              <strong>₹8,000–12,000</strong>
-              <span>·</span>
-              <span>per project</span>
-            </div>
-            <div className="jobfloat__tags">
-              <span>Premiere Pro</span>
-              <span>After Effects</span>
-              <span className="is-match">92% match</span>
-            </div>
-          </div>
-
-          <div className="hero__float hero__float--b glass searchfloat">
-            <span className="mini-label">Saved search</span>
-            <strong>motion designer</strong>
-            <div className="searchfloat__filters">
-              <span>Remote</span>
-              <span>Under ₹15k</span>
-              <span>Project</span>
-            </div>
-            <span className="mini-note">12 new briefs this week · alert on</span>
           </div>
         </div>
       </div>

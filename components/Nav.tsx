@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { SessionUser } from "@/lib/types";
+import Logo from "./Logo";
 
 const LINKS = [
   { href: "/#story", label: "How it works" },
@@ -82,12 +83,7 @@ export default function Nav() {
     <header className={`nav ${scrolled ? "is-scrolled" : ""}`}>
       <div className="nav__inner shell">
         <Link href="/" className="brand" aria-label="SkillBridge home">
-          <span className="brand__mark" aria-hidden>
-            <span />
-          </span>
-          <span className="brand__text">
-            Skill<span>Bridge</span>
-          </span>
+          <Logo size={24} />
         </Link>
 
         <nav className="nav__links" aria-label="Primary">

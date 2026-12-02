@@ -1,0 +1,296 @@
+/* ============================================================
+   Logo + centered hero stage with 3D job props
+   ============================================================ */
+
+/* ---------- logo ---------- */
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.logo__mark {
+  display: block;
+  flex: 0 0 auto;
+  filter: drop-shadow(0 8px 18px rgba(169, 203, 232, 0.32));
+}
+
+.logo__text {
+  font-family: var(--sans);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  color: var(--text);
+}
+
+.logo__text em {
+  font-style: normal;
+  color: var(--gold);
+}
+
+.footer__brand .logo {
+  margin-bottom: 16px;
+}
+
+.nav .brand .logo__text {
+  font-size: 16.5px;
+}
+
+/* ---------- stage ---------- */
+
+.hero__stage {
+  position: relative;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 30px 0 86px;
+  text-align: center;
+  perspective: 1200px;
+}
+
+.hero__eyebrow {
+  justify-content: center;
+}
+
+.hero__titlewrap {
+  position: relative;
+  margin: 20px 0 26px;
+}
+
+.hero__display {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: clamp(3rem, 8.6vw, 7.4rem);
+  line-height: 0.86;
+  letter-spacing: -0.055em;
+  filter: drop-shadow(0 26px 46px rgba(0, 0, 0, 0.5));
+}
+
+.hero__line {
+  display: block;
+}
+
+.hero__line--2 {
+  transform: translateX(5.5%);
+}
+
+.hero__line--3 {
+  background: linear-gradient(96deg, var(--gold-soft) 6%, var(--gold) 48%, var(--violet) 96%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hero__dot {
+  -webkit-text-fill-color: var(--violet);
+  color: var(--violet);
+}
+
+.hero__lede {
+  margin: 0 auto 26px;
+  max-width: 560px;
+  text-align: center;
+}
+
+.hero__search {
+  margin: 0 auto 14px;
+}
+
+.hero__trending {
+  justify-content: center;
+  margin-bottom: 26px;
+}
+
+.hero__cta {
+  justify-content: center;
+  margin-bottom: 26px;
+}
+
+.hero__trust {
+  justify-content: center;
+  margin-bottom: 32px;
+}
+
+.hero__proof {
+  justify-content: center;
+  max-width: 640px;
+  margin: 0 auto;
+  border-top: none;
+  padding-top: 0;
+}
+
+/* ---------- realistic job-search surfaces (back layer) ---------- */
+
+.hero__card {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 14px;
+  border-radius: 18px;
+  text-align: left;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+.hero__card--job {
+  left: -1%;
+  top: 24%;
+  width: 250px;
+  rotate: -6deg;
+  transform: translate3d(calc(var(--px, 0) * -10px), calc(var(--py, 0) * -8px), 0);
+}
+
+.hero__card--search {
+  right: -1%;
+  top: 15%;
+  width: 208px;
+  rotate: 5deg;
+  transform: translate3d(calc(var(--px, 0) * -16px), calc(var(--py, 0) * -12px), 0);
+}
+
+/* ---------- 3D props (front layer) ---------- */
+
+.st-obj {
+  position: absolute;
+  z-index: 3;
+  height: auto;
+  pointer-events: none;
+  rotate: var(--rot, 0deg);
+  transform: translate3d(calc(var(--px, 0) * -22px), calc(var(--py, 0) * -16px), 0);
+  filter: drop-shadow(0 26px 34px rgba(0, 0, 0, 0.55));
+  animation: stFloat 9s ease-in-out infinite;
+}
+
+.st-obj--badge {
+  left: 3%;
+  top: -2%;
+  width: 96px;
+  --rot: -9deg;
+}
+
+.st-obj--case {
+  left: -1%;
+  bottom: -3%;
+  width: 172px;
+  --rot: 6deg;
+  animation-delay: -2.4s;
+}
+
+.st-obj--lens {
+  right: 0%;
+  top: 36%;
+  width: 126px;
+  --rot: 10deg;
+  animation-delay: -4.6s;
+}
+
+.st-obj--chat {
+  right: 2%;
+  bottom: -4%;
+  width: 160px;
+  --rot: -5deg;
+  animation-delay: -1.2s;
+}
+
+.st-obj--coin {
+  left: 24%;
+  bottom: 4%;
+  width: 72px;
+  --rot: -14deg;
+  animation-delay: -5.6s;
+}
+
+.st-obj--cursor {
+  left: 64%;
+  top: 52%;
+  width: 38px;
+  --rot: -6deg;
+  animation-delay: -3.2s;
+}
+
+@keyframes stFloat {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-obj {
+    animation: none;
+  }
+}
+
+/* ---------- responsive ---------- */
+
+@media (max-width: 1180px) {
+  .hero__card--job {
+    left: -4%;
+    width: 214px;
+  }
+  .hero__card--search {
+    right: -4%;
+    width: 186px;
+  }
+  .st-obj--case {
+    width: 146px;
+  }
+  .st-obj--chat {
+    width: 138px;
+  }
+}
+
+@media (max-width: 960px) {
+  .hero__card {
+    display: none;
+  }
+  .st-obj--badge,
+  .st-obj--coin,
+  .st-obj--cursor,
+  .st-obj--chat {
+    display: none;
+  }
+  .st-obj--case {
+    left: -2%;
+    bottom: -2%;
+    width: 112px;
+    opacity: 0.85;
+  }
+  .st-obj--lens {
+    right: -2%;
+    top: auto;
+    bottom: 2%;
+    width: 92px;
+    opacity: 0.85;
+  }
+  .hero__line--2 {
+    transform: none;
+  }
+  .hero__display {
+    font-size: clamp(2.6rem, 11.5vw, 4.4rem);
+  }
+  .hero__stage {
+    padding-bottom: 54px;
+  }
+}
+
+@media (max-width: 560px) {
+  .hero__display {
+    letter-spacing: -0.045em;
+  }
+  .st-obj {
+    display: none;
+  }
+}

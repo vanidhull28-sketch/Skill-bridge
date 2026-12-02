@@ -1,13 +1,12 @@
 import Link from "next/link";
+import Logo from "./Logo";
 
 export default function Footer() {
   return (
     <footer className="footer">
       <div className="shell footer__inner">
         <div className="footer__brand">
-          <span className="brand__text">
-            Skill<span>Bridge</span>
-          </span>
+          <Logo size={26} />
           <p>
             An affordable, reliable creative-services marketplace. Fixed prices, verified
             talent, work delivered on time.
