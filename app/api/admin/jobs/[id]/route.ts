@@ -23,7 +23,7 @@ export async function DELETE(
     return NextResponse.json({ error: "Unknown brief." }, { status: 400 });
   }
 
-  if (!deleteJobRecord(jobId)) {
+  if (!(await deleteJobRecord(jobId))) {
     return NextResponse.json({ error: "Brief not found." }, { status: 404 });
   }
 

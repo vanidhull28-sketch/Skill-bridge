@@ -54,9 +54,9 @@ const TEAM = [
   },
 ];
 
-export default function HomePage() {
-  const featured = getFeaturedJobs(4);
-  const facets = getFacets();
+export default async function HomePage() {
+  const featured = await getFeaturedJobs(4);
+  const facets = await getFacets();
 
   return (
     <main>

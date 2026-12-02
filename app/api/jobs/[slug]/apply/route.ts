@@ -35,7 +35,7 @@ export async function POST(
     return NextResponse.json({ error: errors.join(" ") }, { status: 422 });
   }
 
-  const application = createApplication(slug, { name, email, portfolio, message });
+  const application = await createApplication(slug, { name, email, portfolio, message });
   if (!application) {
     return NextResponse.json({ error: "That brief is no longer live." }, { status: 404 });
   }

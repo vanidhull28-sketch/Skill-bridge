@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Send a valid JSON body." }, { status: 400 });
   }
 
-  const result = registerUser(
+  const result = await registerUser(
     String(body.name ?? ""),
     String(body.email ?? ""),
     String(body.password ?? ""),

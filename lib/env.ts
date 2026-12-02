@@ -5,7 +5,6 @@
  * Secrets live in `.env.local` (git-ignored); `.env.example` documents the names only.
  */
 
-import os from "node:os";
 import path from "node:path";
 
 export type ServerEnv = {
@@ -49,13 +48,34 @@ export function serverEnv(): ServerEnv {
   return cached;
 }
 
+export type DbTarget = {
+  remote: boolean;
+  url: string;
+  file: string;
+  authToken?: string;
+};
+
 /**
- * Database location: env override, otherwise the local .data folder
- * (`/tmp` when running on Vercel, whose filesystem is read-only otherwise).
+ * Where data lives.
+ *
+ * `TURSO_DATABASE_URL` (plus `TURSO_AUTH_TOKEN`) points at a hosted libSQL
+ * database, which is what production uses: Vercel has no persistent disk, so a
+ * local SQLite file would be erased with every cold start.
+ *
+ * Without it we fall back to a local SQLite file, so development and `next
+ * start` work with zero credentials.
  */
-export function databasePath(): string {
-  const override = process.env.SKILLBRIDGE_DB?.trim();
-  if (override) return override;
-  if (process.env.VERCEL) return path.join(os.tmpdir(), "skillbridge.db");
-  return ".data/skillbridge.db";
+export function dbTarget(): DbTarget {
+  const remoteUrl = (process.env.TURSO_DATABASE_URL ?? "").trim();
+  const authToken = (process.env.TURSO_AUTH_TOKEN ?? "").trim();
+  const override = (process.env.SKILLBRIDGE_DB ?? "").trim();
+  const file = path.resolve(override || ".data/skillbridge.db");
+
+  if (remoteUrl) {
+    // The web/libSQL client speaks HTTPS; Turso hands out libsql:// URLs.
+    const url = remoteUrl.replace(/^libsql:\/\//, "https://");
+    return { remote: true, url, file, authToken: authToken || undefined };
+  }
+
+  return { remote: false, url: `file:${file}`, file };
 }

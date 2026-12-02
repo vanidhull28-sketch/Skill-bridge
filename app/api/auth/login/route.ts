@@ -47,8 +47,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  ensureAdminUser();
-  const result = authenticate(email, password);
+  await ensureAdminUser();
+  const result = await authenticate(email, password);
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }

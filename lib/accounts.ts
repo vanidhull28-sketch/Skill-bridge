@@ -1,4 +1,5 @@
-import { getDb } from "./db";
+import { deleteJobWithApplications } from "./db";
+import { sqlAll, sqlGet, sqlRun } from "./sql";
 import type {
   AdminApplication,
   AdminJob,
@@ -24,61 +25,65 @@ function mapUser(row: Row): UserRecord {
   };
 }
 
-export function findUserByEmail(email: string): UserRecord | null {
-  const row = getDb()
-    .prepare("SELECT * FROM users WHERE email = ?")
-    .get(email.trim().toLowerCase()) as Row | undefined;
+export async function findUserByEmail(email: string): Promise<UserRecord | null> {
+  const row = await sqlGet("SELECT * FROM users WHERE email = ?", [email.trim().toLowerCase()]);
   return row ? mapUser(row) : null;
 }
 
-export function createUserRecord(
+export async function createUserRecord(
   email: string,
   name: string,
   passwordHash: string,
   userRole: Role = "client",
-): SessionUser {
-  const result = getDb()
-    .prepare(
-      "INSERT INTO users (email, name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)",
-    )
-    .run(email.trim().toLowerCase(), name.trim(), passwordHash, userRole, new Date().toISOString());
+): Promise<SessionUser> {
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanName = name.trim();
+
+  const result = await sqlRun(
+    "INSERT INTO users (email, name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)",
+    [cleanEmail, cleanName, passwordHash, userRole, new Date().toISOString()],
+  );
 
   return {
-    id: Number(result.lastInsertRowid),
-    email: email.trim().toLowerCase(),
-    name: name.trim(),
+    id: result.lastInsertRowid,
+    email: cleanEmail,
+    name: cleanName,
     role: userRole,
   };
 }
 
-export function setUserRole(id: number, userRole: Role): void {
-  getDb().prepare("UPDATE users SET role = ? WHERE id = ?").run(userRole, id);
+export async function setUserRole(id: number, userRole: Role): Promise<void> {
+  await sqlRun("UPDATE users SET role = ? WHERE id = ?", [userRole, id]);
 }
 
-export function updateUserPassword(id: number, passwordHash: string): void {
-  getDb().prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(passwordHash, id);
+export async function updateUserPassword(id: number, passwordHash: string): Promise<void> {
+  await sqlRun("UPDATE users SET password_hash = ? WHERE id = ?", [passwordHash, id]);
 }
 
-export function createSessionRecord(id: string, userId: number, expiresAt: string): void {
-  const db = getDb();
-  db.prepare("DELETE FROM sessions WHERE expires_at < ?").run(new Date().toISOString());
-  db.prepare(
+export async function createSessionRecord(
+  id: string,
+  userId: number,
+  expiresAt: string,
+): Promise<void> {
+  const now = new Date().toISOString();
+  await sqlRun("DELETE FROM sessions WHERE expires_at < ?", [now]);
+  await sqlRun(
     "INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-  ).run(id, userId, new Date().toISOString(), expiresAt);
+    [id, userId, now, expiresAt],
+  );
 }
 
-export function deleteSessionRecord(id: string): void {
-  getDb().prepare("DELETE FROM sessions WHERE id = ?").run(id);
+export async function deleteSessionRecord(id: string): Promise<void> {
+  await sqlRun("DELETE FROM sessions WHERE id = ?", [id]);
 }
 
-export function findSessionUser(sessionId: string) {
-  const row = getDb()
-    .prepare(
-      `SELECT u.id, u.email, u.name, u.role, s.expires_at
-       FROM sessions s JOIN users u ON u.id = s.user_id
-       WHERE s.id = ?`,
-    )
-    .get(sessionId) as Row | undefined;
+export async function findSessionUser(sessionId: string) {
+  const row = await sqlGet(
+    `SELECT u.id, u.email, u.name, u.role, s.expires_at
+     FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.id = ?`,
+    [sessionId],
+  );
 
   if (!row) return null;
   return {
@@ -92,14 +97,13 @@ export function findSessionUser(sessionId: string) {
 
 /* ---------- admin views ---------- */
 
-export function listApplications(limit = 40): AdminApplication[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT a.*, j.title AS job_title, j.slug AS job_slug, j.company AS company
-       FROM applications a JOIN jobs j ON j.id = a.job_id
-       ORDER BY a.created_at DESC LIMIT ?`,
-    )
-    .all(limit) as Row[];
+export async function listApplications(limit = 40): Promise<AdminApplication[]> {
+  const rows = await sqlAll(
+    `SELECT a.*, j.title AS job_title, j.slug AS job_slug, j.company AS company
+     FROM applications a JOIN jobs j ON j.id = a.job_id
+     ORDER BY a.created_at DESC LIMIT ?`,
+    [limit],
+  );
 
   return rows.map((row) => ({
     id: Number(row.id),
@@ -116,13 +120,12 @@ export function listApplications(limit = 40): AdminApplication[] {
   }));
 }
 
-export function listAdminJobs(limit = 40): AdminJob[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT id, slug, title, company, category, applicants, posted_at, budget_min, budget_max
-       FROM jobs ORDER BY posted_at DESC LIMIT ?`,
-    )
-    .all(limit) as Row[];
+export async function listAdminJobs(limit = 40): Promise<AdminJob[]> {
+  const rows = await sqlAll(
+    `SELECT id, slug, title, company, category, applicants, posted_at, budget_min, budget_max
+     FROM jobs ORDER BY posted_at DESC LIMIT ?`,
+    [limit],
+  );
 
   return rows.map((row) => ({
     id: Number(row.id),
@@ -137,23 +140,25 @@ export function listAdminJobs(limit = 40): AdminJob[] {
   }));
 }
 
-export function updateApplicationStatus(id: number, status: string): boolean {
-  const result = getDb().prepare("UPDATE applications SET status = ? WHERE id = ?").run(status, id);
-  return Number(result.changes) > 0;
+export async function updateApplicationStatus(id: number, status: string): Promise<boolean> {
+  const result = await sqlRun("UPDATE applications SET status = ? WHERE id = ?", [status, id]);
+  return result.changes > 0;
 }
 
-export function deleteJobRecord(id: number): boolean {
-  const result = getDb().prepare("DELETE FROM jobs WHERE id = ?").run(id);
-  return Number(result.changes) > 0;
+export async function deleteJobRecord(id: number): Promise<boolean> {
+  return deleteJobWithApplications(id);
 }
 
-export function getAdminStats(): AdminStats {
-  const db = getDb();
-  const one = (sql: string): number => Number((db.prepare(sql).get() as Row).value ?? 0);
+export async function getAdminStats(): Promise<AdminStats> {
+  const one = async (sql: string): Promise<number> => {
+    const row = await sqlGet(sql);
+    return Number(row?.value ?? 0);
+  };
+
   return {
-    briefs: one("SELECT COUNT(*) AS value FROM jobs"),
-    applications: one("SELECT COUNT(*) AS value FROM applications"),
-    newApplications: one("SELECT COUNT(*) AS value FROM applications WHERE status = 'new'"),
-    accounts: one("SELECT COUNT(*) AS value FROM users"),
+    briefs: await one("SELECT COUNT(*) AS value FROM jobs"),
+    applications: await one("SELECT COUNT(*) AS value FROM applications"),
+    newApplications: await one("SELECT COUNT(*) AS value FROM applications WHERE status = 'new'"),
+    accounts: await one("SELECT COUNT(*) AS value FROM users"),
   };
 }

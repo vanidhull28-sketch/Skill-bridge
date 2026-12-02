@@ -56,7 +56,7 @@ function tokenId(token: string): string {
 export async function startSession(userId: number): Promise<void> {
   const token = crypto.randomBytes(32).toString("hex");
   const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000);
-  createSessionRecord(tokenId(token), userId, expires.toISOString());
+  await createSessionRecord(tokenId(token), userId, expires.toISOString());
 
   const jar = await cookies();
   jar.set(SESSION_COOKIE, `${token}.${signToken(token)}`, {
@@ -73,7 +73,7 @@ export async function endSession(): Promise<void> {
   const raw = jar.get(SESSION_COOKIE)?.value;
   if (raw) {
     const [token] = raw.split(".");
-    if (token) deleteSessionRecord(tokenId(token));
+    if (token) await deleteSessionRecord(tokenId(token));
   }
   jar.set(SESSION_COOKIE, "", {
     httpOnly: true,
@@ -93,10 +93,10 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   if (!token || !signature) return null;
   if (!safeEqual(signature, signToken(token))) return null;
 
-  const row = findSessionUser(tokenId(token));
+  const row = await findSessionUser(tokenId(token));
   if (!row) return null;
   if (new Date(row.expiresAt).getTime() < Date.now()) {
-    deleteSessionRecord(tokenId(token));
+    await deleteSessionRecord(tokenId(token));
     return null;
   }
 
@@ -125,7 +125,11 @@ export type AuthResult =
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-export function registerUser(name: string, email: string, password: string): AuthResult {
+export async function registerUser(
+  name: string,
+  email: string,
+  password: string,
+): Promise<AuthResult> {
   const cleanName = name.trim();
   const cleanEmail = email.trim().toLowerCase();
 
@@ -134,16 +138,16 @@ export function registerUser(name: string, email: string, password: string): Aut
     return { ok: false, error: "That email doesn't look right.", status: 422 };
   if (password.length < 8)
     return { ok: false, error: "Use at least 8 characters for your password.", status: 422 };
-  if (findUserByEmail(cleanEmail))
+  if (await findUserByEmail(cleanEmail))
     return { ok: false, error: "An account with that email already exists.", status: 409 };
 
-  const user = createUserRecord(cleanEmail, cleanName, hashPassword(password), "client");
+  const user = await createUserRecord(cleanEmail, cleanName, hashPassword(password), "client");
   return { ok: true, user };
 }
 
-export function authenticate(email: string, password: string): AuthResult {
+export async function authenticate(email: string, password: string): Promise<AuthResult> {
   const cleanEmail = email.trim().toLowerCase();
-  const record = findUserByEmail(cleanEmail);
+  const record = await findUserByEmail(cleanEmail);
 
   // Always run a hash comparison so a missing account and a bad password cost the same.
   const stored = record?.passwordHash ?? hashPassword("skillbridge-decoy-password");
@@ -163,20 +167,20 @@ export function authenticate(email: string, password: string): AuthResult {
 }
 
 /** Provision the admin account from env on first use, and keep its password in sync. */
-export function ensureAdminUser(): void {
+export async function ensureAdminUser(): Promise<void> {
   const { adminEmail, adminPassword } = serverEnv();
   if (!adminEmail || !adminPassword) return;
 
-  const existing = findUserByEmail(adminEmail);
+  const existing = await findUserByEmail(adminEmail);
   if (!existing) {
-    createUserRecord(adminEmail, "SkillBridge Admin", hashPassword(adminPassword), "admin");
+    await createUserRecord(adminEmail, "SkillBridge Admin", hashPassword(adminPassword), "admin");
     return;
   }
   if (existing.role !== "admin") {
-    setUserRole(existing.id, "admin");
+    await setUserRole(existing.id, "admin");
   }
   if (!verifyPassword(adminPassword, existing.passwordHash)) {
-    updateUserPassword(existing.id, hashPassword(adminPassword));
+    await updateUserPassword(existing.id, hashPassword(adminPassword));
   }
 }
 

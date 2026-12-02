@@ -38,7 +38,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Unsupported status." }, { status: 422 });
   }
 
-  if (!updateApplicationStatus(applicationId, status)) {
+  if (!(await updateApplicationStatus(applicationId, status))) {
     return NextResponse.json({ error: "Application not found." }, { status: 404 });
   }
 

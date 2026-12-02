@@ -11,11 +11,11 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminPage() {
-  ensureAdminUser();
+  await ensureAdminUser();
   const user = await requireAdmin("/admin");
-  const stats = getAdminStats();
-  const applications = listApplications(40);
-  const jobs = listAdminJobs(40);
+  const stats = await getAdminStats();
+  const applications = await listApplications(40);
+  const jobs = await listAdminJobs(40);
 
   return (
     <main className="adminpage">

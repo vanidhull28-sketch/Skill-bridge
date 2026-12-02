@@ -8,7 +8,7 @@ export async function GET(
   { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params;
-  const job = getJobBySlug(slug);
+  const job = await getJobBySlug(slug);
   if (!job) {
     return NextResponse.json({ error: "That brief is no longer live." }, { status: 404 });
   }

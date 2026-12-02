@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     .map((value) => Number(value.trim()))
     .filter((value) => Number.isInteger(value) && value > 0);
 
-  const result = queryJobs({
+  const result = await queryJobs({
     q,
     categories: list("category"),
     types: list("type"),
@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
         .filter(Boolean)
         .slice(0, 8);
 
-  const job = createJob({
+  const job = await createJob({
     title,
     company,
     category,

@@ -1,8 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
-import fs from "node:fs";
-import path from "node:path";
-import { SEED_JOBS, perksFor } from "./seed";
-import { databasePath } from "./env";
+import { sqlAll, sqlBatch, sqlGet, sqlRun } from "./sql";
 import type {
   Facets,
   Job,
@@ -11,130 +7,9 @@ import type {
   SortKey,
 } from "./types";
 import type { ApplicationInput } from "./types";
+import type { SqlRow } from "./sql";
 
-const DB_PATH = databasePath();
-
-type Row = Record<string, any>;
-const globalStore = globalThis as unknown as { __skillbridgeDb?: DatabaseSync };
-
-const SCHEMA = `
-CREATE TABLE IF NOT EXISTS jobs (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  slug TEXT NOT NULL UNIQUE,
-  title TEXT NOT NULL,
-  company TEXT NOT NULL,
-  category TEXT NOT NULL,
-  type TEXT NOT NULL,
-  experience TEXT NOT NULL,
-  location TEXT NOT NULL,
-  remote INTEGER NOT NULL DEFAULT 1,
-  budget_min INTEGER NOT NULL,
-  budget_max INTEGER NOT NULL,
-  unit TEXT NOT NULL,
-  description TEXT NOT NULL,
-  deliverables TEXT NOT NULL DEFAULT '[]',
-  skills TEXT NOT NULL DEFAULT '[]',
-  perks TEXT NOT NULL DEFAULT '[]',
-  posted_at TEXT NOT NULL,
-  applicants INTEGER NOT NULL DEFAULT 0,
-  featured INTEGER NOT NULL DEFAULT 0,
-  urgent INTEGER NOT NULL DEFAULT 0,
-  accent TEXT NOT NULL DEFAULT '#a9cbe8'
-);
-
-CREATE TABLE IF NOT EXISTS applications (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  job_id INTEGER NOT NULL,
-  name TEXT NOT NULL,
-  email TEXT NOT NULL,
-  portfolio TEXT NOT NULL DEFAULT '',
-  message TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'new',
-  FOREIGN KEY (job_id) REFERENCES jobs (id) ON DELETE CASCADE
-);
-
-CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  email TEXT NOT NULL UNIQUE,
-  name TEXT NOT NULL,
-  password_hash TEXT NOT NULL,
-  role TEXT NOT NULL DEFAULT 'client',
-  created_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS sessions (
-  id TEXT PRIMARY KEY,
-  user_id INTEGER NOT NULL,
-  created_at TEXT NOT NULL,
-  expires_at TEXT NOT NULL,
-  FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_jobs_category ON jobs (category);
-CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id);
-CREATE INDEX IF NOT EXISTS idx_jobs_posted ON jobs (posted_at DESC);
-CREATE INDEX IF NOT EXISTS idx_applications_job ON applications (job_id);
-`;
-
-function seed(db: DatabaseSync) {
-  const insert = db.prepare(`
-    INSERT INTO jobs (slug, title, company, category, type, experience, location, remote,
-      budget_min, budget_max, unit, description, deliverables, skills, perks,
-      posted_at, applicants, featured, urgent, accent)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-
-  db.exec("BEGIN");
-  try {
-    for (const job of SEED_JOBS) {
-      const slug = slugify(job.title);
-      const postedAt = new Date(Date.now() - job.hoursAgo * 3_600_000).toISOString();
-      const applicants = 3 + ((job.title.length * 7 + job.company.length * 3) % 38);
-      insert.run(
-        slug,
-        job.title,
-        job.company,
-        job.category,
-        job.type,
-        job.experience,
-        job.location,
-        job.remote ? 1 : 0,
-        job.min,
-        job.max,
-        job.unit,
-        job.about,
-        JSON.stringify(job.deliverables),
-        JSON.stringify(job.skills),
-        JSON.stringify(perksFor(job)),
-        postedAt,
-        applicants,
-        job.featured ? 1 : 0,
-        job.urgent ? 1 : 0,
-        job.accent,
-      );
-    }
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
-}
-
-export function getDb(): DatabaseSync {
-  if (globalStore.__skillbridgeDb) return globalStore.__skillbridgeDb;
-  fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-  const db = new DatabaseSync(DB_PATH);
-  db.exec("PRAGMA journal_mode = WAL;");
-  db.exec("PRAGMA foreign_keys = ON;");
-  db.exec(SCHEMA);
-
-  const { count } = db.prepare("SELECT COUNT(*) AS count FROM jobs").get() as Row;
-  if (Number(count) === 0) seed(db);
-
-  globalStore.__skillbridgeDb = db;
-  return db;
-}
+type Row = SqlRow;
 
 export function slugify(value: string): string {
   return value
@@ -183,7 +58,7 @@ const SORT_SQL: Record<SortKey, string> = {
   relevance: "CASE WHEN title LIKE ? THEN 0 WHEN skills LIKE ? THEN 1 ELSE 2 END, applicants DESC, posted_at DESC",
 };
 
-export function queryJobs(query: JobQuery): {
+export async function queryJobs(query: JobQuery): Promise<{
   jobs: JobSummary[];
   total: number;
   page: number;
@@ -191,9 +66,8 @@ export function queryJobs(query: JobQuery): {
   pageSize: number;
   sort: SortKey;
   tookMs: number;
-} {
+}> {
   const started = performance.now();
-  const db = getDb();
   const where: string[] = ["1 = 1"];
   const params: (string | number)[] = [];
 
@@ -241,10 +115,8 @@ export function queryJobs(query: JobQuery): {
   const page = Math.max(query.page ?? 1, 1);
 
   const whereSql = where.join(" AND ");
-  const countRow = db
-    .prepare(`SELECT COUNT(*) AS total FROM jobs WHERE ${whereSql}`)
-    .get(...params) as Row;
-  const total = Number(countRow.total);
+  const countRow = await sqlGet(`SELECT COUNT(*) AS total FROM jobs WHERE ${whereSql}`, params);
+  const total = Number(countRow?.total ?? 0);
   const pages = Math.max(Math.ceil(total / pageSize), 1);
 
   const sortParams: (string | number)[] = [];
@@ -253,11 +125,10 @@ export function queryJobs(query: JobQuery): {
     sortParams.push(like, like);
   }
 
-  const rows = db
-    .prepare(
-      `SELECT * FROM jobs WHERE ${whereSql} ORDER BY ${SORT_SQL[sort]} LIMIT ? OFFSET ?`,
-    )
-    .all(...params, ...sortParams, pageSize, (page - 1) * pageSize) as Row[];
+  const rows = await sqlAll(
+    `SELECT * FROM jobs WHERE ${whereSql} ORDER BY ${SORT_SQL[sort]} LIMIT ? OFFSET ?`,
+    [...params, ...sortParams, pageSize, (page - 1) * pageSize],
+  );
 
   return {
     jobs: rows.map(mapSummary),
@@ -270,54 +141,51 @@ export function queryJobs(query: JobQuery): {
   };
 }
 
-export function getJobBySlug(slug: string): Job | null {
-  const row = getDb().prepare("SELECT * FROM jobs WHERE slug = ?").get(slug) as Row | undefined;
+export async function getJobBySlug(slug: string): Promise<Job | null> {
+  const row = await sqlGet("SELECT * FROM jobs WHERE slug = ?", [slug]);
   return row ? mapJob(row) : null;
 }
 
-export function getFeaturedJobs(limit = 4): Job[] {
-  const rows = getDb()
-    .prepare("SELECT * FROM jobs WHERE featured = 1 ORDER BY posted_at DESC LIMIT ?")
-    .all(limit) as Row[];
+export async function getFeaturedJobs(limit = 4): Promise<Job[]> {
+  const rows = await sqlAll("SELECT * FROM jobs WHERE featured = 1 ORDER BY posted_at DESC LIMIT ?", [
+    limit,
+  ]);
   return rows.map(mapJob);
 }
 
-export function getSimilarJobs(job: Job, limit = 3): JobSummary[] {
-  const rows = getDb()
-    .prepare(
-      "SELECT * FROM jobs WHERE category = ? AND id != ? ORDER BY applicants DESC LIMIT ?",
-    )
-    .all(job.category, job.id, limit) as Row[];
+export async function getSimilarJobs(job: Job, limit = 3): Promise<JobSummary[]> {
+  const rows = await sqlAll(
+    "SELECT * FROM jobs WHERE category = ? AND id != ? ORDER BY applicants DESC LIMIT ?",
+    [job.category, job.id, limit],
+  );
   return rows.map(mapSummary);
 }
 
-export function getFacets(): Facets {
-  const db = getDb();
-  const categories = db
-    .prepare("SELECT category AS name, COUNT(*) AS count FROM jobs GROUP BY category ORDER BY count DESC, name ASC")
-    .all() as Row[];
-  const types = db
-    .prepare("SELECT type AS name, COUNT(*) AS count FROM jobs GROUP BY type ORDER BY count DESC, name ASC")
-    .all() as Row[];
-  const experience = db
-    .prepare("SELECT experience AS name, COUNT(*) AS count FROM jobs GROUP BY experience ORDER BY count DESC")
-    .all() as Row[];
-  const agg = db
-    .prepare(
-      "SELECT COUNT(*) AS total, SUM(remote) AS remoteCount, MIN(budget_min) AS floor, MAX(budget_max) AS ceiling, MAX(posted_at) AS freshest FROM jobs",
-    )
-    .get() as Row;
+export async function getFacets(): Promise<Facets> {
+  const categories = await sqlAll(
+    "SELECT category AS name, COUNT(*) AS count FROM jobs GROUP BY category ORDER BY count DESC, name ASC",
+  );
+  const types = await sqlAll(
+    "SELECT type AS name, COUNT(*) AS count FROM jobs GROUP BY type ORDER BY count DESC, name ASC",
+  );
+  const experience = await sqlAll(
+    "SELECT experience AS name, COUNT(*) AS count FROM jobs GROUP BY experience ORDER BY count DESC",
+  );
+  const agg = await sqlGet(
+    `SELECT COUNT(*) AS total, SUM(remote) AS remoteCount, MIN(budget_min) AS floor,
+            MAX(budget_max) AS ceiling, MAX(posted_at) AS freshest FROM jobs`,
+  );
 
   return {
-    total: Number(agg.total),
+    total: Number(agg?.total ?? 0),
     categories: categories.map((r) => ({ name: String(r.name), count: Number(r.count) })),
     types: types.map((r) => ({ name: String(r.name), count: Number(r.count) })),
     experience: experience.map((r) => ({ name: String(r.name), count: Number(r.count) })),
-    remoteCount: Number(agg.remoteCount ?? 0),
-    onsiteCount: Number(agg.total) - Number(agg.remoteCount ?? 0),
-    budgetFloor: Number(agg.floor ?? 0),
-    budgetCeiling: Number(agg.ceiling ?? 0),
-    freshest: agg.freshest ? String(agg.freshest) : null,
+    remoteCount: Number(agg?.remoteCount ?? 0),
+    onsiteCount: Number(agg?.total ?? 0) - Number(agg?.remoteCount ?? 0),
+    budgetFloor: Number(agg?.floor ?? 0),
+    budgetCeiling: Number(agg?.ceiling ?? 0),
+    freshest: agg?.freshest ? String(agg.freshest) : null,
   };
 }
 
@@ -336,25 +204,22 @@ export type NewJobInput = {
   skills: string[];
 };
 
-export function createJob(input: NewJobInput): Job {
-  const db = getDb();
+export async function createJob(input: NewJobInput): Promise<Job> {
   const baseSlug = slugify(input.title) || "new-brief";
   let slug = baseSlug;
   let attempt = 1;
-  while (db.prepare("SELECT 1 FROM jobs WHERE slug = ?").get(slug)) {
+  while (await sqlGet("SELECT 1 FROM jobs WHERE slug = ?", [slug])) {
     attempt += 1;
     slug = `${baseSlug}-${attempt}`;
   }
 
   const now = new Date().toISOString();
-  const result = db
-    .prepare(
-      `INSERT INTO jobs (slug, title, company, category, type, experience, location, remote,
-        budget_min, budget_max, unit, description, deliverables, skills, perks,
-        posted_at, applicants, featured, urgent, accent)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?)`,
-    )
-    .run(
+  const result = await sqlRun(
+    `INSERT INTO jobs (slug, title, company, category, type, experience, location, remote,
+      budget_min, budget_max, unit, description, deliverables, skills, perks,
+      posted_at, applicants, featured, urgent, accent)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, ?)`,
+    [
       slug,
       input.title,
       input.company,
@@ -367,38 +232,52 @@ export function createJob(input: NewJobInput): Job {
       input.budgetMax,
       input.unit,
       input.description,
-      JSON.stringify(["Kickoff call within 48 hours", "Defined scope and milestones", "Final files handed over"]),
+      JSON.stringify([
+        "Kickoff call within 48 hours",
+        "Defined scope and milestones",
+        "Final files handed over",
+      ]),
       JSON.stringify(input.skills),
       JSON.stringify(["Escrow-protected payout", "Fixed scope, no scope creep"]),
       now,
       "#a9cbe8",
-    );
+    ],
+  );
 
-  const row = db
-    .prepare("SELECT * FROM jobs WHERE id = ?")
-    .get(Number(result.lastInsertRowid)) as Row;
+  const row = await sqlGet("SELECT * FROM jobs WHERE id = ?", [result.lastInsertRowid]);
+  if (!row) throw new Error("[skillbridge] Brief was not saved.");
   return mapJob(row);
 }
 
-export function createApplication(slug: string, input: ApplicationInput) {
-  const db = getDb();
-  const job = getJobBySlug(slug);
+export async function createApplication(slug: string, input: ApplicationInput) {
+  const job = await getJobBySlug(slug);
   if (!job) return null;
 
   const createdAt = new Date().toISOString();
-  const result = db
-    .prepare(
-      "INSERT INTO applications (job_id, name, email, portfolio, message, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-    )
-    .run(job.id, input.name, input.email, input.portfolio, input.message, createdAt);
+  const result = await sqlRun(
+    "INSERT INTO applications (job_id, name, email, portfolio, message, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    [job.id, input.name, input.email, input.portfolio, input.message, createdAt],
+  );
 
-  db.prepare("UPDATE jobs SET applicants = applicants + 1 WHERE id = ?").run(job.id);
+  await sqlRun("UPDATE jobs SET applicants = applicants + 1 WHERE id = ?", [job.id]);
 
   return {
-    id: Number(result.lastInsertRowid),
+    id: result.lastInsertRowid,
     jobId: job.id,
     jobTitle: job.title,
     createdAt,
     status: "new",
   };
+}
+
+/** Delete a brief and its applications in one transaction. */
+export async function deleteJobWithApplications(id: number): Promise<boolean> {
+  const existing = await sqlGet("SELECT 1 FROM jobs WHERE id = ?", [id]);
+  if (!existing) return false;
+
+  await sqlBatch([
+    { sql: "DELETE FROM applications WHERE job_id = ?", args: [id] },
+    { sql: "DELETE FROM jobs WHERE id = ?", args: [id] },
+  ]);
+  return true;
 }
